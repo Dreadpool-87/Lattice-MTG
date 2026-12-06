@@ -1,5 +1,30 @@
 [
   {
+    "recordedAt": "2026-12-06T06:47:26+00:00",
+    "changes": {
+      "oracle": {
+        "added": 0,
+        "changed": 367,
+        "removed": 0
+      },
+      "printings": {
+        "added": 6,
+        "changed": 41,
+        "removed": 0
+      },
+      "sets": {
+        "added": 1,
+        "changed": 0,
+        "removed": 0
+      },
+      "rulings": {
+        "added": 72,
+        "changed": null,
+        "removed": 59
+      }
+    }
+  },
+  {
     "recordedAt": "2026-11-29T06:47:19+00:00",
     "changes": {
       "oracle": {
