@@ -16,7 +16,7 @@ SOURCE = "https://scryfall.com/docs/api/bulk-data"
 TOKEN_LAYOUTS = {"token", "double_faced_token", "emblem"}
 STATS = ("power", "toughness", "loyalty", "defense")
 PRINTING_VARIANTS_VERSION = 1
-DECK_DATA_VERSION = 2
+DECK_DATA_VERSION = 3
 RELATED_COMPONENTS = {"token", "meld_part", "meld_result", "combo_piece"}
 
 
@@ -50,6 +50,19 @@ def commander_rank(raw):
     if type(rank) is int and rank > 0 and raw.get("legalities", {}).get("commander") == "legal":
         return rank
     return None
+
+
+def game_changer_fields(raw):
+    """Keep the source's optional Commander flag and category without inventing values."""
+    flag = raw.get("game_changer")
+    category = raw.get("game_changer_category")
+    if flag is not None and type(flag) is not bool:
+        raise ValueError(f"Invalid game_changer for {raw['name']}")
+    if category is not None and (not isinstance(category, str) or not category.strip() or flag is not True):
+        raise ValueError(f"Invalid game_changer_category for {raw['name']}")
+    # Sparse positive flag, like MTGJSON: an absent flag is not an explicit false.
+    return ({"isGameChanger": True, **({"gameChangerCategory": category} if category is not None else {})}
+            if flag is True else {})
 
 
 def compact_face(face, type_line=""):
@@ -136,7 +149,8 @@ def build(dist, catalog_path, print_path, metadata):
         for fmt, status in sorted(raw.get("legalities", {}).items()):
             statuses[status].append(fmt)
         common = {"name": raw["name"], "oracleId": oid, "layout": raw["layout"],
-                  "cardColors": raw.get("colors", []), "colorIdentity": raw.get("color_identity", [])}
+                  "cardColors": raw.get("colors", []), "colorIdentity": raw.get("color_identity", []),
+                  **game_changer_fields(raw)}
         if raw.get("cmc") is not None:
             common["catalogManaValue"] = raw["cmc"]
         if raw.get("produced_mana") is not None:

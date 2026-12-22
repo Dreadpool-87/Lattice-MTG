@@ -66,6 +66,7 @@ function updateGroups() {
 
 function renderFaces(card, target, showTitle, searchGatherer) {
   if (showTitle) target.append(node("h3", card.name));
+  if (card.isGameChanger) target.append(node("p", `Commander Game Changer${card.gameChangerCategory ? ` · ${card.gameChangerCategory}` : ""}`, "hint"));
   for (const face of card.faces) {
     const details = node("article", undefined, "face");
     const label = [face.type, face.manaCost, face.power && `${face.power}/${face.toughness}`].filter(Boolean).join(" · ");

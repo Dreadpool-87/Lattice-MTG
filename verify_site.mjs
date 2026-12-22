@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
-import { exportHtml, exportJsonl, exportMarkdown, exportText, exportTsv, matchCollection, parseCollection } from "./dist/collection/collection.mjs";
+import { exportHtml, exportJsonl, exportMarkdown, exportText, exportTsv, exportSQLite, matchCollection, parseCollection } from "./dist/collection/collection.mjs";
 import { makePrintingIndex } from "./dist/printings.mjs";
 import { search } from "./dist/search.mjs";
 
 const dist = fileURLToPath(new URL("./dist/", import.meta.url));
 const basePath = (process.argv[2] ?? "").replace(/\/$/, "");
+execFileSync("python3", ["-m", "unittest", "test_game_changers"], {cwd: join(dist, ".."), stdio: "inherit"});
 const read = path => readFileSync(join(dist, path), "utf-8");
 const json = path => JSON.parse(read(path));
 
@@ -337,5 +339,60 @@ if (sets.sets.some(set => set.setType)) {
   assert.match(read("sets/mltr/index.html"), /Parent set <a href="\.\.\/ltr\//);
   resolveLink("../ltr/", "sets/mltr/index.html");
 }
+
+// All compact lookup responses are covered by the manifest, not just the Bolt fixture.
+const lookupManifest = json("lookup/manifest.json");
+const catalogCards = new Map();
+const gameFields = card => [card.isGameChanger, card.gameChangerCategory];
+for (const [file, checksum] of Object.entries(lookupManifest.files)) {
+  const data = readFileSync(join(dist, "lookup", file));
+  assert.equal(data.length, checksum.bytes, file);
+  assert.equal(createHash("sha256").update(data).digest("hex"), checksum.sha256, file);
+  const payload = JSON.parse(data);
+  for (const card of payload.cards ?? []) {
+    assert.ok(!catalogCards.has(card.oracleId), `Duplicate lookup ID: ${card.oracleId}`);
+    catalogCards.set(card.oracleId, card);
+    assert.ok(card.isGameChanger === undefined || card.isGameChanger === true);
+    if (card.gameChangerCategory !== undefined) {
+      assert.equal(card.isGameChanger, true);
+      assert.ok(typeof card.gameChangerCategory === "string" && card.gameChangerCategory.trim());
+    }
+  }
+}
+assert.equal(catalogCards.size, lookupManifest.oracleIds);
+const publishedCards = gzipJson("collection/catalog.json.gz").cards;
+assert.equal(publishedCards.length, catalogCards.size);
+for (const card of publishedCards) assert.deepEqual(card, catalogCards.get(card.oracleId));
+let gameChangerCount = 0;
+for (const name of readdirSync(join(dist, "data")).filter(name => /^cards-\d+\.json$/.test(name))) {
+  for (const card of Object.values(json(`data/${name}`))) {
+    const compact = catalogCards.get(card.oracleId);
+    assert.ok(compact, `Missing compact card: ${card.oracleId}`);
+    assert.deepEqual(gameFields(card), gameFields(compact));
+    if (card.isGameChanger) gameChangerCount++;
+  }
+}
+if (json("data/meta.json").deckDataVersion >= 3) {
+  assert.ok(gameChangerCount > 0, "The refreshed catalog lost all Commander Game Changers");
+  assert.ok(publishedCards.some(card => card.gameChangerCategory), "The refreshed catalog lacks categories");
+}
+// Exercise exports even before a new Scryfall bulk snapshot is published.
+const testGameChanger = {...bolt, isGameChanger: true, gameChangerCategory: "disruption"};
+const testCollection = matchCollection(parseCollection(`${header}\nLightning Bolt,1,${boltId}`),
+  {snapshot: sets.snapshot, source: "fixture", cards: [testGameChanger]}, null);
+for (const output of [exportText, exportMarkdown, exportHtml])
+  assert.match(output(testCollection), /Commander Game Changer: disruption/);
+const gameTsv = parseCollection(exportTsv(testCollection));
+assert.equal(gameTsv.items[0].fields[gameTsv.columns.indexOf("Game Changer category")], "disruption");
+const require = createRequire(import.meta.url);
+const initSqlJs = require("./dist/collection/vendor/sql-wasm.js");
+const SQL = await initSqlJs({locateFile: file => join(dist, "collection/vendor", file)});
+const sqlite = new SQL.Database(exportSQLite(SQL, {...testCollection, cards: [testGameChanger, split]}));
+try {
+  assert.equal(sqlite.exec("PRAGMA integrity_check")[0].values[0][0], "ok");
+  assert.equal(sqlite.exec("PRAGMA user_version")[0].values[0][0], 2);
+  assert.deepEqual(sqlite.exec("SELECT is_game_changer, game_changer_category FROM cards WHERE name='Lightning Bolt'")[0].values, [[1, "disruption"]]);
+  assert.deepEqual(sqlite.exec("SELECT is_game_changer, game_changer_category FROM cards WHERE name='Fire // Ice'")[0].values, [[null, null]]);
+} finally { sqlite.close(); }
 
 console.log("Verified Pages links, lookup fixtures, snapshots, checksum, and collection import and exports.");
