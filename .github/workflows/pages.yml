@@ -28,14 +28,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  schedule:
-    if: github.event_name == 'schedule'
+  plan:
+    if: github.event_name == 'schedule' || github.event_name == 'push'
     runs-on: ubuntu-latest
     outputs:
-      refresh: ${{ steps.check.outputs.refresh }}
+      refresh: ${{ steps.schedule.outputs.refresh || steps.push.outputs.refresh }}
+      force_cards: ${{ steps.push.outputs.force_cards }}
     steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'push'
+      - name: Detect changed data pipeline or outdated snapshot schema
+        if: github.event_name == 'push'
+        id: push
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: python3 plan_refresh.py --before "$BEFORE_SHA"
       - name: Match the Sunday refresh against Belgian local time
-        id: check
+        if: github.event_name == 'schedule'
+        id: schedule
         env:
           SCHEDULE_CRON: ${{ github.event.schedule }}
         run: |
@@ -57,10 +67,10 @@ jobs:
           PYTHON
 
   refresh:
-    needs: schedule
+    needs: plan
     if: >-
       ${{ !cancelled() && github.ref == 'refs/heads/main' &&
-          ((github.event_name == 'schedule' && needs.schedule.outputs.refresh == 'true') ||
+          (((github.event_name == 'schedule' || github.event_name == 'push') && needs.plan.outputs.refresh == 'true') ||
            (github.event_name == 'workflow_dispatch' && inputs.refresh_data)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -77,8 +87,13 @@ jobs:
         id: snapshot
         env:
           PAGES_BASE_PATH: ${{ steps.refresh-pages.outputs.base_path }}
+          FORCE_CARDS: ${{ needs.plan.outputs.force_cards }}
         run: |
-          python3 refresh_cards.py
+          if [[ "$FORCE_CARDS" == true ]]; then
+            python3 refresh_cards.py --force-rebuild
+          else
+            python3 refresh_cards.py
+          fi
           python3 site_data.py refresh
           git add -A -- dist snapshots/site-data.json.xz
           if git diff --cached --quiet; then
@@ -97,11 +112,12 @@ jobs:
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   prepare:
-    needs: refresh
+    needs: [plan, refresh]
     if: >-
       ${{ !cancelled() &&
+          (needs.plan.result == 'success' || needs.plan.result == 'skipped') &&
           ((needs.refresh.result == 'skipped' && github.event_name != 'schedule') ||
-           (needs.refresh.result == 'success' && needs.refresh.outputs.commit != '')) }}
+           (needs.refresh.result == 'success' && (needs.refresh.outputs.commit != '' || github.event_name == 'push'))) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
