@@ -21,6 +21,17 @@ def face_record(face):
     }
 
 
+def android_game_changer_fields(card, complete=False):
+    """Sparse Web positives map to Scryfall-style fields for Moshi.
+    Only a complete, explicitly checked source snapshot proves a negative.
+    """
+    if card.get("isGameChanger") is True:
+        category = card.get("gameChangerCategory")
+        return {"game_changer": True,
+                **({"game_changer_category": category} if category is not None else {})}
+    return {"game_changer": False} if complete else {}
+
+
 def publish(dist):
     data = dist / "data"
     meta = json.loads((data / "printings" / "meta.json").read_text(encoding="utf-8"))
@@ -47,6 +58,7 @@ def publish(dist):
             "legalities": {fmt: status for status, formats in
                           card.get("snapshotLegality", {}).get("legality", {}).items() for fmt in formats},
             "rarity": "unknown",
+            **android_game_changer_fields(card, catalog_meta.get("gameChangerFlagsComplete") is True),
             **(faces[0] if len(faces) == 1 else {
                 "type_line": " // ".join(face["type_line"] for face in faces), "card_faces": faces,
             }),

@@ -84,6 +84,7 @@ def token_record(raw):
         "layout": raw["layout"],
         "faces": [compact_face(face, raw.get("type_line", "")) for face in raw.get("card_faces") or [raw]],
         "isToken": True,
+        **game_changer_fields(raw),
     }
 
 
@@ -105,6 +106,7 @@ def build(dist, catalog_path, print_path, metadata):
     previous = {}
     related_parts = {}
     commander_ranks = {}
+    game_changer_flags_complete = True
     data = dist / "data"
     for path in data.glob("cards-*.json"):
         for cid, card in json.loads(path.read_text()).items():
@@ -118,6 +120,8 @@ def build(dist, catalog_path, print_path, metadata):
             continue
         if oid in cards:
             raise ValueError(f"Duplicate Oracle ID: {oid}")
+        if raw["layout"] != "art_series":
+            game_changer_flags_complete &= type(raw.get("game_changer")) is bool
         if raw["layout"] in TOKEN_LAYOUTS:
             tokens.append(token_record(raw))
             continue
@@ -268,6 +272,7 @@ def build(dist, catalog_path, print_path, metadata):
         "cards": len(cards), "faces": sum(len(c["faces"]) for _, c in cards.values()),
         "sets": sum(len(card["setCodes"]) for _, card in cards.values()), "snapshot": snapshot,
         "deckDataVersion": DECK_DATA_VERSION,
+        "gameChangerFlagsComplete": game_changer_flags_complete,
         "source": SOURCE, "download": oracle_meta["jsonl_download_uri"], "sha256": digest,
     })
     publish_lookup(dist, lookup, len(cards), snapshot, oracle_meta["updated_at"], SOURCE, digest)
