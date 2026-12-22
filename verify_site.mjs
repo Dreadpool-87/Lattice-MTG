@@ -12,7 +12,7 @@ import { search } from "./dist/search.mjs";
 
 const dist = fileURLToPath(new URL("./dist/", import.meta.url));
 const basePath = (process.argv[2] ?? "").replace(/\/$/, "");
-execFileSync("python3", ["-m", "unittest", "test_game_changers"], {cwd: join(dist, ".."), stdio: "inherit"});
+execFileSync("python3", ["-m", "unittest", "test_game_changers", "test_refresh_plan"], {cwd: join(dist, ".."), stdio: "inherit"});
 const read = path => readFileSync(join(dist, path), "utf-8");
 const json = path => JSON.parse(read(path));
 

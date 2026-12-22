@@ -1,4 +1,5 @@
 """Refresh the static card snapshot from Scryfall's paired bulk exports."""
+import argparse
 from datetime import datetime, timedelta, timezone
 import gzip
 import hashlib
@@ -56,7 +57,12 @@ def content_fingerprint(dist):
     return digest.digest()
 
 
-def refresh():
+def schema_is_current(metadata, printings):
+    return (printings.get("variantsVersion") == PRINTING_VARIANTS_VERSION
+            and metadata.get("deckDataVersion") == DECK_DATA_VERSION)
+
+
+def refresh(*, force_rebuild=False):
     dist = ROOT / "dist"
     metadata = read_json(dist / "data" / "meta.json")
     printings = read_json(dist / "data" / "printings" / "meta.json")
@@ -72,9 +78,8 @@ def refresh():
         raise ValueError("Scryfall card exports are more than two days old")
     if min(dates).date().isoformat() < max(metadata["snapshot"], printings["snapshot"]):
         raise ValueError("Scryfall card exports are older than the pinned snapshot")
-    current_schema = (printings.get("variantsVersion") == PRINTING_VARIANTS_VERSION
-                      and metadata.get("deckDataVersion") == DECK_DATA_VERSION)
-    if (current_schema
+    current_schema = schema_is_current(metadata, printings)
+    if (not force_rebuild and current_schema
             and [entries[name]["jsonl_download_uri"] for name in TYPES] == [metadata["download"], printings["download"]]):
         print("The pinned card and printing exports are already current.")
         return
@@ -98,7 +103,7 @@ def refresh():
         for label, current, previous in counts:
             if current == 0 or current * 10 < previous * 9:
                 raise ValueError(f"Unexpected {label} count: {previous:,} to {current:,}")
-        if current_schema and content_fingerprint(candidate) == content_fingerprint(dist):
+        if not force_rebuild and current_schema and content_fingerprint(candidate) == content_fingerprint(dist):
             print("Scryfall export versions changed, but the published card data is identical.")
             return
 
@@ -115,4 +120,8 @@ def refresh():
 
 
 if __name__ == "__main__":
-    refresh()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--force-rebuild", action="store_true",
+                        help="Rebuild generated card data even when the pinned source is unchanged.")
+    args = parser.parse_args()
+    refresh(force_rebuild=args.force_rebuild)
