@@ -317,6 +317,7 @@ def write_lookup_index(output, count, snapshot, source_url, bolt_prefix, bolt_fi
 <li><strong>Tokens and emblems:</strong> Search for these in the <a href="../">Card Explorer</a> or use the <a href="../data/tokens.json.gz">compressed token catalog</a>. They are outside the scope of this compact lookup. For example, the exact name Treasure can match a non-token record here.</li>
 </ul>
 <p>Each face includes the source Oracle text. A format missing from the status lists is unreported. Snapshot statuses do not capture all printing-level or commander-specific restrictions. <code>catalogManaValue</code> describes the card in the source. <code>catalogFaceManaValue</code> describes the face in the source. Game rules determine the value in a particular zone or state.</p>
+<p>Commander Game Changers have an optional <code>isGameChanger</code> flag and <code>gameChangerCategory</code> (the exact Scryfall category). Omitted fields are not an explicit negative or a Commander legality ruling.</p>
 <p><a href="browse/">Browse linked JSON files</a> · <a href="examples.html">HTML examples</a></p>
 <p><a href="integrity/">Small checksum manifests</a> · <a href="manifest.json">Full SHA-256 manifest</a> · <a href="{escape(source_url)}">Card data source</a></p>
 </main></body></html>

@@ -204,6 +204,7 @@ export function exportText(collection) {
       `Layout: ${card.layout}`);
     if (card.catalogManaValue != null) lines.push(`Mana value: ${card.catalogManaValue}`);
     if (card.colorIdentity) lines.push(`Color identity: ${card.colorIdentity.join("") || "colorless"}`);
+    if (card.isGameChanger) lines.push(`Commander Game Changer${card.gameChangerCategory ? `: ${card.gameChangerCategory}` : ""}`);
     if (card.producedMana?.length) lines.push(`Possible mana: ${card.producedMana.join(", ")}`);
     for (const face of card.faces) {
       if (card.faces.length > 1) lines.push(`Part: ${face.name}`);
@@ -281,6 +282,7 @@ export function exportMarkdown(collection) {
         }
       }
       lines.push(`Oracle ID: \`${card.oracleId}\` · Color identity: ${colorIdentity(card)} · Mana value: ${card.catalogManaValue ?? "Unknown"}`, "");
+      if (card.isGameChanger) lines.push(`Commander Game Changer${card.gameChangerCategory ? `: ${escapeMarkdown(card.gameChangerCategory)}` : ""}`, "");
       if (card.producedMana?.length) lines.push(`Possible mana: ${card.producedMana.join(", ")}`, "");
     }
   }
@@ -292,12 +294,12 @@ export function exportMarkdown(collection) {
 
 export function exportTsv(collection, {includeOracle = false} = {}) {
   const {counts, cards} = deckInventory(collection);
-  const rows = [["Name", "Quantity", "Oracle ID", "Type lines", "Mana value", "Color identity", "Possible mana"]];
+  const rows = [["Name", "Quantity", "Oracle ID", "Type lines", "Mana value", "Color identity", "Possible mana", "Game Changer", "Game Changer category"]];
   if (includeOracle) rows[0].push("Mana costs", "Oracle text");
   for (const card of cards) {
     const row = [card.name, counts.get(card.oracleId), card.oracleId,
       card.faces.map(face => face.type).join(" // "),
-      card.catalogManaValue ?? "", colorIdentity(card), card.producedMana?.join(", ") ?? ""];
+      card.catalogManaValue ?? "", colorIdentity(card), card.producedMana?.join(", ") ?? "", card.isGameChanger ? "true" : "", card.gameChangerCategory ?? ""];
     if (includeOracle) {
       const parts = property => card.faces.map(face => {
         const value = face[property] ?? "";
@@ -333,6 +335,7 @@ ${face.oracleText ? `<p class="rules">${escapeHtml(face.oracleText)}</p>` : ""}
       return `<article><h3>${escapeHtml(card.name)} · ${copiesLabel(counts.get(card.oracleId))}</h3>
 ${faces}
 <p class="card-meta">Oracle ID: <code>${escapeHtml(card.oracleId)}</code> · Color identity: ${escapeHtml(colorIdentity(card))} · Mana value: ${escapeHtml(card.catalogManaValue ?? "Unknown")}</p>
+${card.isGameChanger ? `<p class="card-meta">Commander Game Changer${card.gameChangerCategory ? `: ${escapeHtml(card.gameChangerCategory)}` : ""}</p>` : ""}
 ${card.producedMana?.length ? `<p class="card-meta">Possible mana: ${escapeHtml(card.producedMana.join(", "))}</p>` : ""}
 ${legality ? `<details><summary>Format legality</summary><ul>${legality}</ul></details>` : ""}
 </article>`;
@@ -407,10 +410,11 @@ export function exportSQLite(SQL, collection) {
   try {
     db.run(`
       PRAGMA foreign_keys = ON;
-      PRAGMA user_version = 1;
+      PRAGMA user_version = 2;
       CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE cards (
-        oracle_id TEXT PRIMARY KEY, name TEXT NOT NULL, layout TEXT NOT NULL, card_json TEXT NOT NULL
+        oracle_id TEXT PRIMARY KEY, name TEXT NOT NULL, layout TEXT NOT NULL, card_json TEXT NOT NULL,
+        is_game_changer INTEGER CHECK (is_game_changer IN (0, 1)), game_changer_category TEXT
       );
       CREATE TABLE card_faces (
         oracle_id TEXT NOT NULL REFERENCES cards, position INTEGER NOT NULL,
@@ -445,8 +449,8 @@ export function exportSQLite(SQL, collection) {
       ["summary", JSON.stringify(collection.summary)], ["csv_columns", JSON.stringify(collection.columns)],
       ...(collection.printingSnapshot ? [["printing_snapshot", collection.printingSnapshot], ["printing_source", collection.printingSource]] : []),
     ]);
-    insert("INSERT INTO cards VALUES (?, ?, ?, ?)", collection.cards.map(card =>
-      [card.oracleId, card.name, card.layout, JSON.stringify(card)]));
+    insert("INSERT INTO cards (oracle_id, name, layout, card_json, is_game_changer, game_changer_category) VALUES (?, ?, ?, ?, ?, ?)", collection.cards.map(card =>
+      [card.oracleId, card.name, card.layout, JSON.stringify(card), card.isGameChanger == null ? null : Number(card.isGameChanger), card.gameChangerCategory ?? null]));
     insert("INSERT INTO card_faces VALUES (?, ?, ?, ?, ?, ?)", collection.cards.flatMap(card =>
       card.faces.map((face, index) =>
         [card.oracleId, index, face.name, face.type, face.manaCost ?? null, face.oracleText ?? null])));

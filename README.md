@@ -7,6 +7,8 @@ A static Magic: The Gathering card explorer and collection import tool. Card inf
 - [Compact JSON lookup](https://dreadpool-87.github.io/Lattice-MTG/lookup/) documents the card name lookup routes, examples, and checksums.
 - [Collection](https://dreadpool-87.github.io/Lattice-MTG/collection/) imports CSV files with a card name, quantity, and Oracle ID or Scryfall ID in the browser.
 
+Commander Game Changer data is preserved from Scryfall as the optional `isGameChanger` and `gameChangerCategory` card fields (deck data version 3). The category retains its exact source value. This is separate from format legality. Missing values are not an explicit negative. The collection SQLite export uses schema version 2 with nullable `is_game_changer` and `game_changer_category` columns; the original `card_json` is retained.
+
 ## Collection downloads
 
 Choose a format and select **Download**. The download uses the whole imported collection regardless of the current view filters.

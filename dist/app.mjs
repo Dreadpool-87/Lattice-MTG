@@ -223,6 +223,7 @@ function renderCard() {
       <button type="button" data-view="printings" aria-pressed="false">Printings</button>
     </div>
     <section data-card-rules aria-label="Card details">
+    ${card.isGameChanger ? `<p class="hint"><strong>Commander Game Changer</strong>${card.gameChangerCategory ? ` · ${escape(card.gameChangerCategory)}` : ""}</p>` : ""}
     ${colorIdentity ? `<p class="hint"><strong>Commander color identity</strong> · ${colorIdentity}</p>` : ""}
     ${card.faces.length>1 ? `<div class="facebuttons" aria-label="Card faces">${card.faces.map((entry,i)=>`<button data-face="${i}" aria-pressed="${i===face}">${escape(entry.name)}</button>`).join("")}</div>` : ""}
     <article class="face"><div class="facedata"><h3>${escape(f.type)}</h3><div class="mana" aria-label="Mana cost">${mana}</div></div>

@@ -70,11 +70,13 @@ def card_article(card, links):
         legality.append("<p>No format status reported by this snapshot.</p>")
     mana = card.get("catalogManaValues", [card["catalogManaValue"]] if "catalogManaValue" in card else [])
     card_value = f"<p>Catalog card mana value: {', '.join(map(str, mana))}.</p>" if mana else ""
+    game_changer = (f"<p>Commander Game Changer{': ' + escape(card['gameChangerCategory']) if card.get('gameChangerCategory') else ''}.</p>\n"
+                    if card.get("isGameChanger") else "")
     return f"""<article id="{escape(card["oracleId"])}">
 <h2>{escape(card["name"])}</h2>
 <p>Oracle ID: <code>{escape(card["oracleId"])}</code> · Layout: {escape(card["layout"])}</p>
 {card_value}
-{"".join(faces)}
+{game_changer}{"".join(faces)}
 <p>Sets: {escape(", ".join(card["setCodes"]) or "none recorded")}</p>
 {"".join(legality)}
 <p class="hint">Formats absent from the source status lists are unreported.</p>
