@@ -9,7 +9,7 @@ import re
 import shutil
 
 from build_lookup import key, publish_lookup
-from build_printings import write_gzip, write_printing_routes
+from build_printings import write_gzip, write_printing_routes, android_printing_rank
 from build_static_catalog import build as build_static
 
 SOURCE = "https://scryfall.com/docs/api/bulk-data"
@@ -84,6 +84,7 @@ def token_record(raw):
         "layout": raw["layout"],
         "faces": [compact_face(face, raw.get("type_line", "")) for face in raw.get("card_faces") or [raw]],
         "isToken": True,
+        **game_changer_fields(raw),
     }
 
 
@@ -105,6 +106,7 @@ def build(dist, catalog_path, print_path, metadata):
     previous = {}
     related_parts = {}
     commander_ranks = {}
+    game_changer_flags_complete = True
     data = dist / "data"
     for path in data.glob("cards-*.json"):
         for cid, card in json.loads(path.read_text()).items():
@@ -118,6 +120,8 @@ def build(dist, catalog_path, print_path, metadata):
             continue
         if oid in cards:
             raise ValueError(f"Duplicate Oracle ID: {oid}")
+        if raw["layout"] != "art_series":
+            game_changer_flags_complete &= type(raw.get("game_changer")) is bool
         if raw["layout"] in TOKEN_LAYOUTS:
             tokens.append(token_record(raw))
             continue
@@ -178,6 +182,7 @@ def build(dist, catalog_path, print_path, metadata):
     set_names = {}
     related_printing_ids = {part["id"] for parts in related_parts.values() for part in parts}
     related_identities = defaultdict(set)
+    selected_rarities = {}
     for raw in records(print_path, all_meta):
         code = raw["set"].upper()
         set_names[code] = raw["set_name"]
@@ -199,6 +204,11 @@ def build(dist, catalog_path, print_path, metadata):
             elif ids:
                 row += (ids[0],)
             prints_by_set[code].add(row)
+            # Store only the printing variants actually eligible for Android packs.
+            selection_key = (code, oid, row[3])
+            rank = android_printing_rank(row)
+            if selection_key not in selected_rarities or rank < selected_rarities[selection_key][0]:
+                selected_rarities[selection_key] = (rank, row[0], raw.get("rarity"))
             if not token:
                 by_oracle[oid[:2]].add(row)
             by_set[oid].add(code)
@@ -231,6 +241,10 @@ def build(dist, catalog_path, print_path, metadata):
         write_gzip(printings / f"oracle-{prefix}.json.gz", sorted(rows))
     for code, rows in sorted(prints_by_set.items()):
         write_gzip(printings / f"set-{code.lower()}.json.gz", sorted(rows))
+    write_gzip(printings / "android-rarities.json.gz", {
+        printing_id: rarity for _, printing_id, rarity in sorted(selected_rarities.values(), key=lambda entry: entry[1])
+        if isinstance(rarity, str) and rarity
+    })
     print_count = sum(map(len, prints_by_set.values()))
     with print_path.open("rb") as stream:
         print_hash = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -268,6 +282,7 @@ def build(dist, catalog_path, print_path, metadata):
         "cards": len(cards), "faces": sum(len(c["faces"]) for _, c in cards.values()),
         "sets": sum(len(card["setCodes"]) for _, card in cards.values()), "snapshot": snapshot,
         "deckDataVersion": DECK_DATA_VERSION,
+        "gameChangerFlagsComplete": game_changer_flags_complete,
         "source": SOURCE, "download": oracle_meta["jsonl_download_uri"], "sha256": digest,
     })
     publish_lookup(dist, lookup, len(cards), snapshot, oracle_meta["updated_at"], SOURCE, digest)
