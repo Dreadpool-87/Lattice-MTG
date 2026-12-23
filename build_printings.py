@@ -71,3 +71,8 @@ if __name__ == "__main__":
     parser.add_argument("--source", required=True, help="Source release URL to record in the index")
     args = parser.parse_args()
     build(args.database, args.output, args.source)
+
+
+def android_printing_rank(row):
+    """Prefer English, then a deterministic set/collector/printing ID."""
+    return row[4] != "en", row[2], row[3], row[0]
