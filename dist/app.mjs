@@ -1,4 +1,4 @@
-import {search} from "./search.mjs";
+import {prepareSearch} from "./search.mjs";
 import {showPrintingPanel} from "./printing-panel.mjs";
 import {readGzipJson, scryfallUrl} from "./printings.mjs";
 
@@ -11,7 +11,7 @@ const pageSize = 10;
 const shards = new Map();
 const rulingShards = new Map();
 const tokenCards = new Map();
-let catalog, byId = new Map(), matches = [], oracle, commanderRanks, selected, card, face, page = 0;
+let searchCatalog, catalog, byId = new Map(), matches = [], oracle, commanderRanks, selected, card, face, page = 0;
 let searchRequest = 0, cardRequest = 0;
 let previewing = false;
 
@@ -175,7 +175,8 @@ async function find({updateUrl = true, preview = true} = {}) {
       rowsPromise, scope === "oracle" ? oracle : undefined, popularity ? commanderRanks : undefined,
     ]);
     if (run !== searchRequest) return;
-    matches = search(rows, query, text, ranks, order);
+    searchCatalog ??= prepareSearch(rows);
+    matches = searchCatalog(query, text, ranks, order);
     page = 0;
     renderPage({preview});
     if (popularity && !ranks) {
